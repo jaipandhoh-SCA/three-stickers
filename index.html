@@ -252,7 +252,9 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
   function cleanDot(d){
     if(!d || !known(d.o)) return null;
     var x = Number(d.x), y = Number(d.y);
-    return {o:d.o, x: x >= 0 && x <= 100 ? x : 50, y: y >= 0 && y <= 100 ? y : 50};
+    var out = {o:d.o, x: x >= 0 && x <= 100 ? x : 50, y: y >= 0 && y <= 100 ? y : 50};
+    if(typeof d.k === "string") out.k = d.k;
+    return out;
   }
 
   /* phase: vote -> sending -> results (or error, then retry) */
@@ -287,7 +289,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     if(reveal){
       shown = [];
       Object.keys(allDots.v || {}).forEach(function(k){ var d = cleanDot(allDots.v[k]); if(d) shown.push(d); });
-      if(!shown.length && mine) shown = mine;
+      if(!shown.length && mine && !(LIVE && dotsLoaded)) shown = mine;
     }
     var grid = $("grid"); grid.textContent = ""; var placed = [];
     OPTIONS.forEach(function(o, i){
@@ -461,7 +463,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     phase = "sending"; render();
     if(!LIVE){ finish(); return; }
     var body = {}, per = {};
-    turn.forEach(function(d){ per[d.o] = (per[d.o] || 0) + 1; body["dots/" + newKey()] = {o:d.o, x:d.x, y:d.y}; });
+    turn.forEach(function(d){ per[d.o] = (per[d.o] || 0) + 1; d.k = d.k || newKey(); body["dots/" + d.k] = {o:d.o, x:d.x, y:d.y}; });
     Object.keys(per).forEach(function(id){ body["tally/counts/" + id] = {".sv": {"increment": per[id]}}; });
     body["tally/voters"] = {".sv": {"increment": 1}};
     fetch(DB + "/.json", {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)})
@@ -488,21 +490,31 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     } else if(msg.data === null) delete node[last];
     else node[last] = msg.data;
   }
-  var pending = false, drawId = 0, liveOn = false;
+  var pending = false, drawId = 0, liveOn = false, dotsLoaded = false;
+  /* If the host cleared the database, this browser's vote is gone too: forget it and hand back three stickers. */
+  function checkWiped(){
+    if(phase !== "results" || !dotsLoaded || !mine || !mine.length) return;
+    var keys = Object.keys(allDots.v || {});
+    var gone = !keys.length || (keys.length < 1400 && mine.every(function(d){ return d.k; }) && !mine.some(function(d){ return allDots.v[d.k]; }));
+    if(!gone) return;
+    try { localStorage.removeItem(KEY); } catch(e){}
+    mine = null; turn = []; lastVote = null; phase = "vote";
+  }
   function redraw(){
     clearTimeout(drawId);
     drawId = setTimeout(function(){ if(!$("back").hidden){ pending = true; return; } render(); }, 150);
   }
-  function listen(url, box){
+  function listen(url, box, after){
     var es = new EventSource(url);
-    es.addEventListener("put", function(e){ try { applyEvent(box, JSON.parse(e.data), false); redraw(); } catch(err){} });
-    es.addEventListener("patch", function(e){ try { applyEvent(box, JSON.parse(e.data), true); redraw(); } catch(err){} });
+    function on(merge){ return function(e){ try { applyEvent(box, JSON.parse(e.data), merge); if(after) after(); redraw(); } catch(err){} }; }
+    es.addEventListener("put", on(false));
+    es.addEventListener("patch", on(true));
   }
   function startLive(){
     if(!LIVE || liveOn || !window.EventSource) return;
     liveOn = true;
     listen(DB + "/tally.json", tally);
-    listen(DB + "/dots.json?orderBy=%22%24key%22&limitToLast=1500", allDots);
+    listen(DB + "/dots.json?orderBy=%22%24key%22&limitToLast=1500", allDots, function(){ dotsLoaded = true; checkWiped(); });
   }
 
   $("grid").addEventListener("click", function(e){
