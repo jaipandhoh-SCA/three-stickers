@@ -34,6 +34,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .pitch{flex:1 1 260px;margin:0;max-width:46ch;font-size:clamp(14px,1.3vw,17px)}
 .meta{display:flex;align-items:center;gap:14px;margin-left:auto}
 .tally{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tip{margin:0;background:#f4c531;color:var(--ink);padding:9px 14px 10px;font-size:13.5px;font-weight:700;line-height:1.3;max-width:23ch;transform:rotate(2deg);box-shadow:0 2px 0 rgba(0,0,0,.18),0 8px 14px rgba(0,0,0,.3)}
+.tip b{display:inline-block;background:var(--ink);color:var(--chalk);border-radius:3px;padding:1px 6px;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}
 .tally b{font-family:var(--display);font-weight:400;font-size:28px;vertical-align:-3px;margin-right:4px}
 .hostbtn{background:transparent;border:1.5px solid rgba(243,239,228,.45);border-radius:4px;padding:6px 12px;font-size:13px}
 .hostbtn:hover{border-color:var(--chalk)}
@@ -43,6 +45,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <h1>Three <span>Stickers</span></h1>
   <p class="pitch">UO is closing a $63 million budget gap. You get three stickers. Put them on what you would save, then see how everyone else voted.</p>
   <div class="meta">
+    <p class="tip">Want more info? Press <b>Flip ↻</b> on any note.</p>
     <div class="tally" id="tally" hidden><b id="total">0</b><span id="totalWord">stickers placed</span></div>
   </div>
   <p class="example" id="previewNote" hidden>Preview mode: the results database is not connected yet, so votes stay on this device.</p>
@@ -50,13 +53,13 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 <style>
 .wall{flex:1 1 auto;min-height:0;overflow:auto;padding:14px 24px 18px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(188px,1fr));grid-auto-rows:minmax(204px,auto);gap:20px 18px;min-height:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));grid-auto-rows:minmax(320px,auto);gap:22px 20px;min-height:100%}
 .poster{position:relative;display:flex;color:var(--ink);min-width:0;transform:rotate(var(--tilt,0deg));transition:transform .18s ease}
 .paper{position:relative;flex:1;width:100%;border:0;border-radius:0;text-align:left;font:inherit;color:var(--ink);cursor:pointer;background:var(--paper,#f3efe4);padding:26px 15px 14px;display:flex;flex-direction:column;align-items:stretch;gap:6px;box-shadow:0 2px 0 rgba(0,0,0,.18),0 10px 18px rgba(0,0,0,.28);overflow:hidden}
 .paper::before{content:"";position:absolute;top:8px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#c9302c;box-shadow:inset -2px -2px 0 rgba(0,0,0,.25),0 2px 2px rgba(0,0,0,.35)}
 .kicker{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;opacity:.7}
 .paper .kicker{padding-right:62px}
-.zone{flex:1 0 46px}
+.zone{flex:1 0 130px}
 .flip{position:absolute;top:8px;right:8px;z-index:4;background:var(--ink);color:var(--chalk);border:0;border-radius:3px;padding:5px 9px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 2px 4px rgba(0,0,0,.3)}
 .flip:hover{background:#000}
 .flip:focus-visible{outline-color:var(--ink)}
@@ -66,7 +69,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .bar{height:8px;margin-top:5px;background:rgba(22,22,22,.14)}
 .bar i{display:block;height:100%;width:0;background:var(--ink)}
 .dots{position:absolute;inset:0;pointer-events:none}
-.d{position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink),0 4px 6px 4px rgba(0,0,0,.3),inset -4px -4px 0 rgba(0,0,0,.16)}
+.d{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--ink),0 3px 5px 3px rgba(0,0,0,.28),inset -3px -3px 0 rgba(0,0,0,.16)}
 .d{transition:left .4s cubic-bezier(.3,1.3,.5,1),top .4s cubic-bezier(.3,1.3,.5,1)}
 .d.new{animation:stamp .45s cubic-bezier(.2,1.5,.4,1) both;z-index:2}
 @keyframes stamp{from{transform:scale(3.4);opacity:0}to{transform:scale(1);opacity:1}}
@@ -350,19 +353,21 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     }
   }
   /* keep stickers off the words: each one slides to the nearest clear spot on its note */
-  var DOT_R = 19;
+  var DOT_R = 17;
   function settleDots(placed){
     var cache = [];
     function info(paper){
       for(var i = 0; i < cache.length; i++) if(cache[i].paper === paper) return cache[i];
-      var pr = paper.getBoundingClientRect(), rects = [];
-      function add(r){ if(r.width > 1 && r.height > 1) rects.push({l:r.left - pr.left, t:r.top - pr.top, r:r.right - pr.left, b:r.bottom - pr.top}); }
+      /* measured in the note's own layout, so its tilt and hover scale don't skew the numbers */
+      var rects = [], w = paper.offsetWidth, h = paper.offsetHeight;
       Array.prototype.forEach.call(paper.querySelectorAll(".kicker,h2,.blurb,.count"), function(n){
         var range = document.createRange(); range.selectNodeContents(n);
-        Array.prototype.forEach.call(range.getClientRects(), add);
+        var tw = Math.min(n.offsetWidth, range.getBoundingClientRect().width + 2);
+        if(n.classList.contains("count")) tw = n.offsetWidth;
+        if(n.classList.contains("kicker")) rects.push({l:0, t:0, r:w, b:n.offsetTop + n.offsetHeight});
+        else rects.push({l:n.offsetLeft, t:n.offsetTop, r:n.offsetLeft + tw, b:n.offsetTop + n.offsetHeight});
       });
-      var flip = paper.parentNode.querySelector(".flip"); if(flip) add(flip.getBoundingClientRect());
-      var it = {paper:paper, w:pr.width, h:pr.height, rects:rects}; cache.push(it); return it;
+      var it = {paper:paper, w:w, h:h, rects:rects}; cache.push(it); return it;
     }
     function clear(it, x, y){
       if(x < DOT_R + 3 || y < DOT_R + 3 || x > it.w - DOT_R - 3 || y > it.h - DOT_R - 3) return false;
