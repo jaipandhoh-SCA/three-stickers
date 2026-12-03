@@ -16,6 +16,7 @@ If `DB_URL` is not a Firebase address the page runs in preview mode: it works, b
 
 ## Good to know
 
+- Visitors can drag their own stickers (white centre) to another note at any time; the totals follow. Moving needs the current `database.rules.json` published in Firebase.
 - "Vote once" is remembered per browser. There is no sign-in, so someone determined could vote again from another browser or device.
 - To clear all votes, delete the `tally` and `dots` nodes in the Firebase console's Data tab.
 - To read the totals, look at `tally/counts` and `tally/voters` in the Data tab.

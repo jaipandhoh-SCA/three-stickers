@@ -72,6 +72,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .d{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--ink),0 3px 5px 3px rgba(0,0,0,.28),inset -3px -3px 0 rgba(0,0,0,.16)}
 .d{transition:left .4s cubic-bezier(.3,1.3,.5,1),top .4s cubic-bezier(.3,1.3,.5,1)}
 .d.new{animation:stamp .45s cubic-bezier(.2,1.5,.4,1) both;z-index:2}
+.d.own{pointer-events:auto;cursor:grab;touch-action:none;z-index:3}
+.d.own::after{content:"";position:absolute;inset:7px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(22,22,22,.5)}
+.d.lifted{opacity:.25}
+.ghost{position:fixed;left:0;top:0;margin:0;z-index:60;pointer-events:none;cursor:grabbing;scale:1.25;transition:none}
 @keyframes stamp{from{transform:scale(3.4);opacity:0}to{transform:scale(1);opacity:1}}
 .stamp{position:absolute;bottom:42px;right:-4px;transform:rotate(9deg);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:3px 9px;border:2px solid currentColor;background:rgba(255,255,255,.55);display:none}
 .stamp.cut{color:#b3200a}
@@ -269,6 +273,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
   } catch(e){}
 
   function count(id){
+    if(!LIVE) return (mine || []).filter(function(d){ return d.o === id; }).length;
     var c = tally.v && tally.v.counts && Number(tally.v.counts[id]);
     return c > 0 ? Math.floor(c) : 0;
   }
@@ -291,9 +296,11 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     var shown = turn;
     if(reveal){
       shown = [];
-      Object.keys(allDots.v || {}).forEach(function(k){ var d = cleanDot(allDots.v[k]); if(d) shown.push(d); });
+      Object.keys(allDots.v || {}).forEach(function(k){ var d = cleanDot(allDots.v[k]); if(d){ d.k = k; shown.push(d); } });
       if(!shown.length && mine && !(LIVE && dotsLoaded)) shown = mine;
     }
+    var mineKeys = {}; (mine || []).forEach(function(d){ if(d.k) mineKeys[d.k] = true; });
+    function isOwn(d){ return !reveal || shown === mine || !!(d.k && mineKeys[d.k]); }
     var grid = $("grid"); grid.textContent = ""; var placed = [];
     OPTIONS.forEach(function(o, i){
       var n = count(o.id);
@@ -316,7 +323,8 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
       shown.forEach(function(d){
         if(d.o !== o.id) return;
         var fresh = !!(lastVote && lastVote.fresh && d === lastVote.dot);
-        var s = el("span", "d" + (fresh ? " new" : ""));
+        var s = el("span", "d" + (fresh ? " new" : "") + (isOwn(d) ? " own" : ""));
+        if(isOwn(d)){ s.ownDot = d; s.title = "Your sticker. Drag it to another note to change your vote."; }
         dots.appendChild(s);
         placed.push({el:s, d:d, paper:paper, fresh:fresh});
       });
@@ -331,13 +339,14 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     settleDots(placed);
 
     var stickers = $("stickers"), next = $("nextBtn"), big = $("trayBig"), small = $("traySmall");
-    stickers.hidden = phase !== "vote";
+    var used = phase === "results" ? (mine ? mine.length : PER) : turn.length;
+    stickers.hidden = !(phase === "vote" || (phase === "results" && used < PER));
+    Array.prototype.forEach.call(stickers.children, function(ch, i){ ch.classList.toggle("used", i < used); });
     if(phase === "vote"){
       var left = PER - turn.length;
-      Array.prototype.forEach.call(stickers.children, function(ch, i){ ch.classList.toggle("used", i < turn.length); });
       next.hidden = !turn.length; next.textContent = "I'm done";
       big.textContent = turn.length ? (left === 1 ? "1 sticker left" : left + " stickers left") : "Save three things";
-      small.textContent = "Drag each sticker onto a note, or tap the note. You can put more than one on the same note. You vote once.";
+      small.textContent = "Drag each sticker onto a note, or tap the note. You can put more than one on the same note, and move them any time.";
     } else if(phase === "sending"){
       next.hidden = true; big.textContent = "Saving your stickers"; small.textContent = "One moment.";
     } else if(phase === "error"){
@@ -346,10 +355,10 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     } else {
       next.hidden = true;
       var voters = Math.max(0, Math.floor(Number(tally.v && tally.v.voters) || 0));
-      big.textContent = "Your stickers are in";
-      small.textContent = LIVE
-        ? (voters === 1 ? "1 person has voted so far." : voters + " people have voted so far.") + " This board updates live as others vote."
-        : "Preview mode: only your own stickers show until the results database is connected.";
+      big.textContent = used < PER ? (PER - used === 1 ? "1 sticker left" : (PER - used) + " stickers left") : "Your stickers are in";
+      small.textContent = notice || ((LIVE
+        ? (voters === 1 ? "1 person has voted so far." : voters + " people have voted so far.") + " The board updates live."
+        : "Preview mode: only your own stickers show.") + " Changed your mind? Drag your stickers (white centre) to another note any time.");
     }
   }
   /* keep stickers off the words: each one slides to the nearest clear spot on its note */
@@ -437,7 +446,56 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
   }
 
 
+  var notice = "";
+  function saveMine(){ try { localStorage.setItem(KEY, JSON.stringify({dots:mine, at:Date.now()})); } catch(e){} }
+  function bump(id, by){
+    var v = tally.v = tally.v || {}; v.counts = v.counts || {};
+    v.counts[id] = Math.max(0, count(id) + by);
+  }
+  function send(body){
+    if(!LIVE) return Promise.resolve();
+    return fetch(DB + "/.json", {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)})
+      .then(function(r){ if(!r.ok) throw new Error("save failed " + r.status); });
+  }
+  /* a sticker added after the first save */
+  function addLate(id, x, y){
+    if(phase !== "results" || !mine || mine.length >= PER || !known(id)) return;
+    var dot = {o:id, x:Math.round(x), y:Math.round(y), k:newKey()};
+    mine.push(dot); allDots.v = allDots.v || {}; allDots.v[dot.k] = {o:dot.o, x:dot.x, y:dot.y}; bump(id, 1);
+    notice = ""; saveMine(); pop(); render();
+    var body = {}; body["dots/" + dot.k] = {o:dot.o, x:dot.x, y:dot.y}; body["tally/counts/" + id] = {".sv": {"increment": 1}};
+    send(body).catch(function(){
+      mine = mine.filter(function(d){ return d !== dot; }); delete allDots.v[dot.k]; bump(id, -1);
+      notice = "That sticker did not save. Check your connection and try again."; saveMine(); render();
+    });
+  }
+  /* move one of your own stickers, before or after it was saved */
+  function moveOwn(d, id, x, y){
+    if(!known(id)) return;
+    x = Math.round(x); y = Math.round(y);
+    if(phase === "vote"){ d.o = id; d.x = x; d.y = y; pop(); render(); return; }
+    if(phase !== "results" || !mine) return;
+    var m = null; mine.forEach(function(q){ if(q === d || (d.k && q.k === d.k)) m = q; });
+    if(!m) return;
+    var was = {o:m.o, x:m.x, y:m.y}, hadLive = !!(m.k && allDots.v && allDots.v[m.k]);
+    function apply(to, from){
+      m.o = to.o; m.x = to.x; m.y = to.y;
+      if(hadLive) allDots.v[m.k] = {o:to.o, x:to.x, y:to.y};
+      if(to.o !== from.o){ bump(from.o, -1); bump(to.o, 1); }
+      saveMine(); render();
+    }
+    var now = {o:id, x:x, y:y};
+    notice = ""; pop(); apply(now, was);
+    if(!m.k) return;
+    var body = {}; body["dots/" + m.k] = now;
+    if(was.o !== id){ body["tally/counts/" + was.o] = {".sv": {"increment": -1}}; body["tally/counts/" + id] = {".sv": {"increment": 1}}; }
+    send(body).catch(function(){
+      notice = "That move did not save, so the sticker went back. Check your connection and try again.";
+      apply(was, now);
+    });
+  }
   function place(id, x, y){
+    if(phase === "results"){ addLate(id, x, y); return; }
     if(phase !== "vote" || !known(id) || turn.length >= PER) return;
     var dot = {o:id, x:Math.round(x), y:Math.round(y)};
     turn.push(dot); lastVote = {dot:dot, fresh:true};
@@ -445,12 +503,13 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     if(turn.length >= PER) submit(); else render();
     lastVote.fresh = false;
   }
-  function placeAt(poster, cx, cy){
+  function spot(poster, cx, cy){
     var r = poster.getBoundingClientRect(), x, y;
     if(cx || cy){ x = (cx - r.left) / r.width * 100; y = (cy - r.top) / r.height * 100; }
     else { x = 20 + Math.random() * 60; y = 30 + Math.random() * 50; }
-    place(poster.dataset.id, Math.max(8, Math.min(92, x)), Math.max(10, Math.min(90, y)));
+    return [Math.max(8, Math.min(92, x)), Math.max(10, Math.min(90, y))];
   }
+  function placeAt(poster, cx, cy){ var at = spot(poster, cx, cy); place(poster.dataset.id, at[0], at[1]); }
 
   /* ---------- saving and live results ---------- */
   function newKey(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
@@ -495,7 +554,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     } else if(msg.data === null) delete node[last];
     else node[last] = msg.data;
   }
-  var pending = false, drawId = 0, liveOn = false, dotsLoaded = false;
+  var pending = false, drawId = 0, liveOn = false, dotsLoaded = false, lifting = false, noClickUntil = 0;
   /* If the host cleared the database, this browser's vote is gone too: forget it and hand back three stickers. */
   function checkWiped(){
     if(phase !== "results" || !dotsLoaded || !mine || !mine.length) return;
@@ -507,7 +566,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
   }
   function redraw(){
     clearTimeout(drawId);
-    drawId = setTimeout(function(){ if(!$("back").hidden){ pending = true; return; } render(); }, 150);
+    drawId = setTimeout(function(){ if(!$("back").hidden || lifting){ pending = true; return; } render(); }, 150);
   }
   function listen(url, box, after){
     var es = new EventSource(url);
@@ -525,8 +584,32 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
   $("grid").addEventListener("click", function(e){
     var f = e.target.closest(".flip");
     if(f){ openDetail(f.parentNode.dataset.id); return; }
-    var p = e.target.closest(".poster"); if(!p || phase !== "vote") return;
+    if(Date.now() < noClickUntil || e.target.closest(".d.own")) return;
+    var p = e.target.closest(".poster"); if(!p || (phase !== "vote" && phase !== "results")) return;
     placeAt(p, e.clientX, e.clientY);
+  });
+
+  /* pick up one of your own stickers and drop it on another note */
+  $("grid").addEventListener("pointerdown", function(e){
+    var dotEl = e.target.closest ? e.target.closest(".d.own") : null;
+    if(!dotEl || !dotEl.ownDot || lifting || (phase !== "vote" && phase !== "results")) return;
+    e.preventDefault();
+    var d = dotEl.ownDot, ghost = el("span", "d own ghost"), over = null;
+    lifting = true; dotEl.classList.add("lifted"); document.body.appendChild(ghost);
+    function at(ev){ ghost.style.transform = "translate(" + (ev.clientX - 12) + "px," + (ev.clientY - 12) + "px)"; }
+    function under(ev){ var hit = document.elementFromPoint(ev.clientX, ev.clientY); return hit && hit.closest ? hit.closest(".poster") : null; }
+    function setOver(p){ if(over === p) return; if(over) over.classList.remove("over"); over = p; if(over) over.classList.add("over"); }
+    function move(ev){ at(ev); setOver(under(ev)); }
+    function end(ev){
+      document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", end); document.removeEventListener("pointercancel", end);
+      var p = ev.type === "pointerup" ? under(ev) : null;
+      ghost.remove(); setOver(null); dotEl.classList.remove("lifted");
+      lifting = false; noClickUntil = Date.now() + 400;
+      if(p){ var to = spot(p, ev.clientX, ev.clientY); moveOwn(d, p.dataset.id, to[0], to[1]); }
+      else if(pending){ pending = false; render(); }
+    }
+    at(e);
+    document.addEventListener("pointermove", move); document.addEventListener("pointerup", end); document.addEventListener("pointercancel", end);
   });
   $("nextBtn").addEventListener("click", function(){ if(phase === "error"){ phase = "vote"; } submit(); });
 
@@ -541,7 +624,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     }
     function setOver(p){ if(over === p) return; if(over) over.classList.remove("over"); over = p; if(over) over.classList.add("over"); }
     st.addEventListener("pointerdown", function(e){
-      if(phase !== "vote") return;
+      if(phase !== "vote" && phase !== "results") return;
       start = {x:e.clientX, y:e.clientY};
       try { st.setPointerCapture(e.pointerId); } catch(err){}
       st.classList.add("drag"); e.preventDefault();
