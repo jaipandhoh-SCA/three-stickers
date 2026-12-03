@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three Stickers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Plan: a felt campus bulletin board. Copy-paper flyers pinned in a grid, one loud sticker in a tray along the bottom. Single theme by choice. */
+:root{
+  --felt:#1d3b3a; --felt-deep:#132927; --ink:#161616; --chalk:#f3efe4; --dot:#ff4a26; --tape:#e9dfb8;
+  --display:"Anton","Impact","Arial Narrow",sans-serif;
+  --body:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--felt);color:var(--chalk);font-family:var(--body);font-size:15px;line-height:1.45;display:flex;flex-direction:column;
+  background-image:radial-gradient(circle at 20% 10%,rgba(255,255,255,.05),transparent 55%),repeating-linear-gradient(45deg,rgba(0,0,0,.05) 0 2px,transparent 2px 5px)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--chalk);outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-phase="vote">
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 28px;padding:14px 24px 6px}
+.top h1{font-family:var(--display);font-weight:400;font-size:clamp(36px,4.6vw,60px);line-height:.9;margin:0;letter-spacing:.01em;text-transform:uppercase}
+.top h1 span{color:var(--dot)}
+.pitch{flex:1 1 260px;margin:0;max-width:46ch;font-size:clamp(14px,1.3vw,17px)}
+.meta{display:flex;align-items:center;gap:14px;margin-left:auto}
+.tally{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tally b{font-family:var(--display);font-weight:400;font-size:28px;vertical-align:-3px;margin-right:4px}
+.hostbtn{background:transparent;border:1.5px solid rgba(243,239,228,.45);border-radius:4px;padding:6px 12px;font-size:13px}
+.hostbtn:hover{border-color:var(--chalk)}
+.example{width:100%;margin:0;font-size:12.5px;opacity:.75}
+</style>
+<header class="top">
+  <h1>Three <span>Stickers</span></h1>
+  <p class="pitch">UO is closing a $63 million budget gap. You get three stickers. Put them on what you would save, then see how everyone else voted.</p>
+  <div class="meta">
+    <div class="tally" id="tally" hidden><b id="total">0</b><span id="totalWord">stickers placed</span></div>
+  </div>
+  <p class="example" id="previewNote" hidden>Preview mode: the results database is not connected yet, so votes stay on this device.</p>
+</header>
+
+<style>
+.wall{flex:1 1 auto;min-height:0;overflow:auto;padding:14px 24px 18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(188px,1fr));grid-auto-rows:minmax(204px,auto);gap:20px 18px;min-height:100%}
+.poster{position:relative;display:flex;color:var(--ink);min-width:0;transform:rotate(var(--tilt,0deg));transition:transform .18s ease}
+.paper{position:relative;flex:1;width:100%;border:0;border-radius:0;text-align:left;font:inherit;color:var(--ink);cursor:pointer;background:var(--paper,#f3efe4);padding:26px 15px 14px;display:flex;flex-direction:column;align-items:stretch;gap:6px;box-shadow:0 2px 0 rgba(0,0,0,.18),0 10px 18px rgba(0,0,0,.28);overflow:hidden}
+.paper::before{content:"";position:absolute;top:8px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#c9302c;box-shadow:inset -2px -2px 0 rgba(0,0,0,.25),0 2px 2px rgba(0,0,0,.35)}
+.kicker{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;opacity:.7}
+.paper .kicker{padding-right:62px}
+.zone{flex:1 0 46px}
+.flip{position:absolute;top:8px;right:8px;z-index:4;background:var(--ink);color:var(--chalk);border:0;border-radius:3px;padding:5px 9px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.flip:hover{background:#000}
+.flip:focus-visible{outline-color:var(--ink)}
+.poster h2{font-family:var(--display);font-weight:400;font-size:clamp(21px,1.9vw,30px);line-height:1;margin:0;text-transform:uppercase;text-wrap:balance;overflow-wrap:anywhere}
+.blurb{margin:0;font-size:13px;overflow-wrap:anywhere}
+.count{margin-top:auto;padding-top:8px;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;visibility:hidden}
+.bar{height:8px;margin-top:5px;background:rgba(22,22,22,.14)}
+.bar i{display:block;height:100%;width:0;background:var(--ink)}
+.dots{position:absolute;inset:0;pointer-events:none}
+.d{position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink),0 4px 6px 4px rgba(0,0,0,.3),inset -4px -4px 0 rgba(0,0,0,.16)}
+.d{transition:left .4s cubic-bezier(.3,1.3,.5,1),top .4s cubic-bezier(.3,1.3,.5,1)}
+.d.new{animation:stamp .45s cubic-bezier(.2,1.5,.4,1) both;z-index:2}
+@keyframes stamp{from{transform:scale(3.4);opacity:0}to{transform:scale(1);opacity:1}}
+.stamp{position:absolute;bottom:42px;right:-4px;transform:rotate(9deg);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:3px 9px;border:2px solid currentColor;background:rgba(255,255,255,.55);display:none}
+.stamp.cut{color:#b3200a}
+body[data-reveal="1"] .count{visibility:visible}
+body[data-reveal="1"] .stamp{display:block}
+body[data-phase="vote"] .poster:hover,body[data-phase="vote"] .poster.over{transform:rotate(0deg) scale(1.03);z-index:3}
+body[data-phase="vote"] .poster:hover .paper,.poster.over .paper{box-shadow:0 0 0 4px var(--chalk),0 14px 24px rgba(0,0,0,.4)}
+body:not([data-phase="vote"]) .paper{cursor:default}
+.poster.mine .paper{box-shadow:0 0 0 4px var(--dot),0 14px 24px rgba(0,0,0,.4)}
+</style>
+<main class="wall">
+  <div class="grid" id="grid" aria-label="Possible cuts"></div>
+</main>
+
+<style>
+.tray{position:relative;background:var(--felt-deep);border-top:2px solid rgba(243,239,228,.18);padding:14px 24px;display:flex;align-items:center;gap:20px;min-height:104px}
+.tray p{margin:0}
+.big{font-family:var(--display);font-size:clamp(22px,2.6vw,34px);line-height:1.05;text-transform:uppercase}
+.small{font-size:13.5px;opacity:.85}
+.stickers{flex:none;display:flex;gap:22px;padding:6px 8px}
+.sticker{flex:none;width:58px;height:58px;border-radius:50%;background:var(--dot);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink),0 8px 14px 4px rgba(0,0,0,.45),inset -5px -5px 0 rgba(0,0,0,.16);animation:nudge 2.4s ease-in-out infinite;position:relative;z-index:20}
+.sticker:nth-child(2){animation-delay:-.8s}
+.sticker:nth-child(3){animation-delay:-1.6s}
+.sticker.drag{cursor:grabbing;animation:none;z-index:21}
+.sticker.used{visibility:hidden}
+@keyframes nudge{0%,100%{rotate:-6deg}50%{rotate:6deg;translate:0 -5px}}
+.next{margin-left:auto;flex:none;background:var(--chalk);color:var(--ink);border:0;border-radius:4px;padding:12px 20px;font-weight:700;font-size:15px}
+.next:hover{background:#fff}
+.timer{position:absolute;left:0;top:-2px;height:4px;width:100%;background:var(--dot);transform-origin:left;display:none}
+body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
+@keyframes drain{to{transform:scaleX(0)}}
+@media (max-width:520px){.top,.wall,.tray{padding-left:16px;padding-right:16px}.tray{flex-wrap:wrap}.next{margin-left:0}}
+</style>
+<footer class="tray">
+  <div class="stickers" id="stickers" role="group" aria-label="Your three stickers. Drag each one onto a poster." hidden>
+    <div class="sticker"></div><div class="sticker"></div><div class="sticker"></div>
+  </div>
+  <div>
+    <p class="big" id="trayBig">Loading the board</p>
+    <p class="small" id="traySmall"></p>
+  </div>
+  <button class="next" id="nextBtn" type="button" hidden>Next student</button>
+</footer>
+
+<style>
+.back{position:fixed;inset:0;z-index:40;background:var(--paper,#f3efe4);color:var(--ink);overflow:auto;padding:clamp(20px,4vw,56px);animation:flipin .5s cubic-bezier(.2,.8,.3,1) both;transform-origin:center}
+@keyframes flipin{from{transform:perspective(1600px) rotateY(-88deg);opacity:.4}to{transform:perspective(1600px) rotateY(0);opacity:1}}
+.backin{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:clamp(16px,2.4vw,30px)}
+.backtop{display:flex;align-items:flex-start;gap:20px}
+.back h2{font-family:var(--display);font-weight:400;font-size:clamp(44px,7.5vw,104px);line-height:.92;margin:6px 0 0;text-transform:uppercase;text-wrap:balance;overflow-wrap:anywhere}
+.back h3{font-size:13px;letter-spacing:.14em;text-transform:uppercase;margin:0 0 10px;padding-top:10px;border-top:3px solid var(--ink)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:clamp(20px,4vw,56px)}
+.back p,.back li{font-size:clamp(16px,1.5vw,20px);line-height:1.5;margin:0}
+.lead{font-weight:500}
+.back ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px}
+.back li{padding-left:26px;position:relative;max-width:62ch}
+.back li::before{content:"";position:absolute;left:0;top:.42em;width:13px;height:13px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 2px var(--ink)}
+.back .src{font-size:13px;opacity:.75}
+.flipback{margin-left:auto;flex:none;background:var(--ink);color:var(--chalk);border:0;border-radius:4px;padding:12px 18px;font-weight:700;font-size:15px}
+.back :focus-visible{outline-color:var(--ink)}
+@media (max-width:760px){.cols{grid-template-columns:1fr}}
+</style>
+<div class="back" id="back" role="dialog" aria-modal="true" aria-labelledby="backTitle" hidden>
+  <div class="backin">
+    <div class="backtop">
+      <div><p class="kicker" id="backKicker"></p><h2 id="backTitle"></h2></div>
+      <button class="flipback" id="backClose" type="button">Flip back</button>
+    </div>
+    <div class="cols">
+      <section><h3>What is proposed</h3><p class="lead" id="backProposed"></p></section>
+      <section><h3>What people told the committee</h3><ul id="backSaid"></ul></section>
+    </div>
+    <p class="src">From the AMAC Final Report of Nov. 30, 2026, about the Oct. 28 budget proposal. The proposal is not final.</p>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  /* Paste the Realtime Database URL from the Firebase console here. */
+  var DB_URL = "https://three-stickers-default-rtdb.firebaseio.com";
+  var LIVE = /^https:\/\/[a-z0-9.-]+\.(firebaseio\.com|firebasedatabase\.app)\/?$/i.test(DB_URL);
+  var DB = DB_URL.replace(/\/$/, "");
+  var KEY = "three-stickers-public-v1";
+  var PER = 3;
+  var PAPERS = ["#f4c531","#9ccbea","#f7a6c4","#a6d9a2","#f3efe4","#cbb9ee"];
+  var TILTS = [-1.4,0.9,-0.6,1.5,0.7,-1.1,1.2,-0.8,0.5,-1.3,1.0,-0.4];
+  var OPTIONS = [
+    {id:"ge", label:"Teaching assistants (GEs)", blurb:"Up to 40% fewer in Arts and Sciences"},
+    {id:"lang", label:"Language grad programs", blurb:"Romance Languages, German and Scandinavian would close"},
+    {id:"history", label:"History Ph.D.", blurb:"The only one in Oregon would close"},
+    {id:"humanities", label:"Humanities grad programs", blurb:"Comparative Literature, Folklore, Classics, Asian Studies"},
+    {id:"theatre", label:"Theatre Arts MFA", blurb:"Its students help run campus productions"},
+    {id:"education", label:"Education research and policy", blurb:"QRME Ph.D. and Ed Policy master's would close"},
+    {id:"mergers", label:"Independent departments", blurb:"Mergers: languages, Classics + Religious Studies, Earth Sciences + Geography"},
+    {id:"artscollege", label:"Design and Music as separate schools", blurb:"Would merge into one arts college"},
+    {id:"workload", label:"Professors' research time", blurb:"Higher teaching loads in Arts and Sciences and Education"},
+    {id:"libraries", label:"Libraries", blurb:"About a 5% cut: staff and subscriptions"},
+    {id:"staff", label:"Staff who keep campus running", blurb:"100+ staff positions affected"},
+    {id:"piano", label:"Music accompanists", blurb:"Collaborative piano degrees eliminated"}
+  ];
+  var DETAILS = {
+    "ge": { p: "Up to 40% fewer graduate employees (GEs) in the College of Arts and Sciences, on top of the graduate program closures. The plan says existing GE commitments will be honored.", s: [
+      "Large lecture classes rely on GEs to lead small sections and grade. Faculty and students doubt hands-on undergraduate teaching can continue without enough of them.",
+      "Psychology says nearly all its undergraduate classes are large and full, and that it would end up offering fewer seats.",
+      "Sociology was told to expect a 33% cut, which would pause its admissions for two years. It proposed a 17% cut instead.",
+      "Fewer GE positions makes graduate school harder to reach for students who cannot pay their own way.",
+      "Department heads asked how teaching will work with fewer GEs and say the answers were vague, such as senior undergraduates serving as graders.",
+      "One natural sciences faculty member argued the opposite: close some humanities programs entirely so high-demand programs keep their GEs." ] },
+    "lang": { p: "Close the Ph.D. and MA programs in Romance Languages and in German and Scandinavian Studies. Both departments are also part of a proposed merger of language departments.", s: [
+      "The Spanish Ph.D. is the only public one in Oregon, where 25% of K-12 students are Hispanic or Latine. Commenters say closing it conflicts with UO's aim to become a Hispanic Serving Institution.",
+      "Romance Languages had about 840 majors and minors in spring 2026, including 168 Spanish majors and 503 Spanish minors.",
+      "Half of its graduate students are international.",
+      "The college has not explained how undergraduate language classes will be taught without GEs.",
+      "German and Scandinavian says its large lecture classes cannot run without GEs.",
+      "Alternatives offered: sharing GE positions across language departments, an accelerated MA, and joint graduate programs." ] },
+    "history": { p: "Close the Ph.D. and MA in History.", s: [
+      "It is the only History Ph.D. in Oregon and has been offered since the 1890s.",
+      "UO would be the only non-polytechnic R1 university in the country without one.",
+      "The program is highly regarded in environmental history, Indigenous history and the history of the U.S. West.",
+      "Commenters call it one of the few steady sources of new scholars of Oregon and Pacific Northwest history.",
+      "Faculty proposed changes to speed up graduation and free more of their time for undergraduate teaching." ] },
+    "humanities": { p: "Close the Ph.D. and MA in Comparative Literature and the MA programs in Folklore, Classics and Asian Studies.", s: [
+      "Comparative Literature is the oldest program of its kind on the West Coast and is home to the field's flagship journal. Its undergraduate majors grew from 18 to 68 between 2019 and 2025.",
+      "Folklore is described as a pillar of the discipline nationally. Commenters say the whole U.S. field would suffer if the MA closed.",
+      "Classics and Asian Studies asked for an indefinite pause, not a permanent closure, so the programs could return if the budget improves.",
+      "Comparative Literature proposed sharing GE positions with English." ] },
+    "theatre": { p: "Close the MFA in Theatre Arts.", s: [
+      "MFA students are essential to teaching and to student productions.",
+      "The department wants to expand its Theatre Design and Technology MFA instead.",
+      "Graduates consistently land professional positions.",
+      "The program has a long history of hands-on learning." ] },
+    "education": { p: "Close the Quantitative Research Methods in Education (QRME) Ph.D. and the Educational Policy and Leadership (EPoL) master's in the College of Education.", s: [
+      "EPoL is Oregon's only graduate program dedicated to education policy.",
+      "QRME teaches the advanced research methods used across the whole college.",
+      "Faculty in both programs have partnerships with state and community agencies that depend on graduate students.",
+      "Without new graduate students, faculty may leave, which would affect methods courses for other Education students.",
+      "Both programs sit in Education Studies, which commenters say produces the most student credit hours in the college." ] },
+    "mergers": { p: "Merge the small language and literature departments (German and Scandinavian, Romance Languages, Russian, East European and Eurasian Studies). Merge Classics with Religious Studies. Merge Earth Sciences with Geography. Fold three Education Ph.D. programs into one. The mergers are slated for fall 2028.", s: [
+      "Many commenters doubt the mergers save much money and ask what they are meant to achieve.",
+      "Romance Languages says it is not a small department: it has 840 majors and minors.",
+      "Faculty in both Earth Sciences and Geography oppose their merger. Geography cites a top-6 national ranking and would prefer to stay independent or join a School of Environment.",
+      "East Asian Languages graduate students say their department's name matters for getting jobs.",
+      "School Psychology says its Ph.D. would lose APA accreditation if it were consolidated.",
+      "Religious Studies reluctantly accepts its merger with Classics.",
+      "Commenters asked to pause the mergers until the purpose and the costs are clear." ] },
+    "artscollege": { p: "Combine the College of Design and the School of Music and Dance into one college for the arts, performing arts and architecture. Design departments would also be consolidated into schools.", s: [
+      "Architecture commenters say the discipline is technical and would fit better with engineering. They worry about reputation and STEM designation.",
+      "Landscape Architecture is the only accredited program in Oregon, and commenters fear a merger endangers that accreditation.",
+      "Music students worry about funding for student performances.",
+      "Art students fear less funding for arts education.",
+      "The two units need very different facilities, in distant parts of campus.",
+      "Product Design suggested moving to the College of Engineering instead." ] },
+    "workload": { p: "Restore a five-course teaching load for tenure-track faculty in Arts and Sciences units without continuing graduate programs. Raise Biology, Chemistry and Biochemistry, and Human Physiology to three courses. Stop double-counting very large courses. End a research course release in Education.", s: [
+      "Faculty say more teaching leaves less time for research, grants and mentoring undergraduates.",
+      "If big lectures stop counting double, departments may split them into smaller sections. Commenters warn that could mean fewer seats overall and delays in time to degree.",
+      "Psychology expects to offer fewer seats in its courses.",
+      "Pre-tenure faculty could have a harder time earning tenure.",
+      "Some commenters see unfairness between colleges that carry different teaching loads.",
+      "A five-course load without GE help may lead to watered-down courses." ] },
+    "libraries": { p: "A roughly 5% cut to UO Libraries: up to 4 administrative and management positions, up to 2 technical and accessioning positions, and fewer collection subscriptions.", s: [
+      "Library employees report significant anxiety about the lack of clarity.",
+      "They ask whether career librarians who hold management titles are included.",
+      "They ask whether the cuts can be spread over several years, so they happen through attrition and not layoffs.",
+      "The committee received no comments on the subscription cuts." ] },
+    "staff": { p: "$17.6 million cut from administrative units. More than 100 officer of administration and classified staff positions are affected, about two-thirds of them filled.", s: [
+      "Cutting a position does not cut the work. The staff who remain absorb it.",
+      "Staff say student success depends on advisors and support staff, and that fewer of them means slower, weaker service.",
+      "Staff feel they carry more of the job losses than faculty, without a shared-governance process of their own.",
+      "Many called for senior leadership pay cuts before layoffs.",
+      "Alternatives offered: phased retirement, retire-and-return roles and job sharing." ] },
+    "piano": { p: "Eliminate the master's and doctoral degrees in collaborative piano and reduce the number of GE-supported graduate students in the School of Music and Dance.", s: [
+      "Music students worry that without collaborative piano GEs it will be hard to complete assignments that need accompaniment.",
+      "They also expect fewer performance opportunities, which they call critical to professional development." ] }
+  };
+
+
+  function $(id){ return document.getElementById(id); }
+  function el(tag, cls, text){ var n = document.createElement(tag); if(cls) n.className = cls; if(text != null) n.textContent = text; return n; }
+  function known(id){ return OPTIONS.some(function(o){ return o.id === id; }); }
+  function cleanDot(d){
+    if(!d || !known(d.o)) return null;
+    var x = Number(d.x), y = Number(d.y);
+    return {o:d.o, x: x >= 0 && x <= 100 ? x : 50, y: y >= 0 && y <= 100 ? y : 50};
+  }
+
+  /* phase: vote -> sending -> results (or error, then retry) */
+  var phase = "vote", turn = [], mine = null, lastVote = null;
+  var tally = {v:{}}, allDots = {v:{}};
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY));
+    if(saved && Array.isArray(saved.dots)){ mine = saved.dots.map(cleanDot).filter(Boolean); phase = "results"; }
+  } catch(e){}
+
+  function count(id){
+    var c = tally.v && tally.v.counts && Number(tally.v.counts[id]);
+    return c > 0 ? Math.floor(c) : 0;
+  }
+  function ranked(){
+    return OPTIONS.map(function(o){ return {o:o, n:count(o.id)}; }).sort(function(a,b){ return b.n - a.n; });
+  }
+
+  function render(){
+    var reveal = phase === "results";
+    document.body.dataset.phase = reveal ? "board" : (phase === "vote" ? "vote" : "sending");
+    document.body.dataset.reveal = reveal ? "1" : "0";
+    var total = 0; OPTIONS.forEach(function(o){ total += count(o.id); });
+    $("tally").hidden = !reveal;
+    $("total").textContent = total; $("totalWord").textContent = total === 1 ? "sticker placed" : "stickers placed";
+    $("previewNote").hidden = LIVE;
+
+    var counts = OPTIONS.map(function(o){ return count(o.id); });
+    var max = Math.max.apply(null, counts), min = Math.min.apply(null, counts);
+    var own = reveal ? (mine || []) : turn;
+    var shown = turn;
+    if(reveal){
+      shown = [];
+      Object.keys(allDots.v || {}).forEach(function(k){ var d = cleanDot(allDots.v[k]); if(d) shown.push(d); });
+      if(!shown.length && mine) shown = mine;
+    }
+    var grid = $("grid"); grid.textContent = ""; var placed = [];
+    OPTIONS.forEach(function(o, i){
+      var n = count(o.id);
+      var b = el("div", "poster" + (own.some(function(d){ return d.o === o.id; }) ? " mine" : "")); b.dataset.id = o.id;
+      b.style.setProperty("--tilt", TILTS[i % TILTS.length] + "deg");
+      var paper = el("button", "paper"); paper.type = "button"; paper.style.setProperty("--paper", PAPERS[i % PAPERS.length]);
+      paper.appendChild(el("span", "kicker", "Cut no. " + (i < 9 ? "0" : "") + (i + 1)));
+      paper.appendChild(el("h2", "", o.label));
+      paper.appendChild(el("p", "blurb", o.blurb));
+      paper.appendChild(el("span", "zone"));
+      var pct = total ? Math.round(n / total * 100) : 0;
+      var c = el("span", "count", n + (n === 1 ? " sticker" : " stickers") + " · " + pct + "%");
+      var bar = el("span", "bar"); bar.style.display = "block"; var fill = el("i"); fill.style.width = (max ? n / max * 100 : 0) + "%"; bar.appendChild(fill); c.appendChild(bar);
+      paper.appendChild(c);
+      if(total >= 3 && max > min){
+        if(n === max) paper.appendChild(el("span", "stamp", "Most defended"));
+        else if(n === min && total >= 6) paper.appendChild(el("span", "stamp cut", "On the chopping block"));
+      }
+      var dots = el("span", "dots");
+      shown.forEach(function(d){
+        if(d.o !== o.id) return;
+        var fresh = !!(lastVote && lastVote.fresh && d === lastVote.dot);
+        var s = el("span", "d" + (fresh ? " new" : ""));
+        dots.appendChild(s);
+        placed.push({el:s, d:d, paper:paper, fresh:fresh});
+      });
+      paper.appendChild(dots);
+      b.appendChild(paper);
+      paper.setAttribute("aria-label", o.label + ". " + o.blurb + (reveal ? ". " + n + " stickers" : ""));
+      var f = el("button", "flip", "Flip ↻"); f.type = "button";
+      f.setAttribute("aria-label", "Flip over " + o.label + " to read more");
+      b.appendChild(f);
+      grid.appendChild(b);
+    });
+    settleDots(placed);
+
+    var stickers = $("stickers"), next = $("nextBtn"), big = $("trayBig"), small = $("traySmall");
+    stickers.hidden = phase !== "vote";
+    if(phase === "vote"){
+      var left = PER - turn.length;
+      Array.prototype.forEach.call(stickers.children, function(ch, i){ ch.classList.toggle("used", i < turn.length); });
+      next.hidden = !turn.length; next.textContent = "I'm done";
+      big.textContent = turn.length ? (left === 1 ? "1 sticker left" : left + " stickers left") : "Save three things";
+      small.textContent = "Drag each sticker onto a note, or tap the note. You can put more than one on the same note. You vote once.";
+    } else if(phase === "sending"){
+      next.hidden = true; big.textContent = "Saving your stickers"; small.textContent = "One moment.";
+    } else if(phase === "error"){
+      next.hidden = false; next.textContent = "Try again";
+      big.textContent = "Your stickers did not save"; small.textContent = "Check your connection, then press Try again. Your choices are still here.";
+    } else {
+      next.hidden = true;
+      var voters = Math.max(0, Math.floor(Number(tally.v && tally.v.voters) || 0));
+      big.textContent = "Your stickers are in";
+      small.textContent = LIVE
+        ? (voters === 1 ? "1 person has voted so far." : voters + " people have voted so far.") + " This board updates live as others vote."
+        : "Preview mode: only your own stickers show until the results database is connected.";
+    }
+  }
+  /* keep stickers off the words: each one slides to the nearest clear spot on its note */
+  var DOT_R = 19;
+  function settleDots(placed){
+    var cache = [];
+    function info(paper){
+      for(var i = 0; i < cache.length; i++) if(cache[i].paper === paper) return cache[i];
+      var pr = paper.getBoundingClientRect(), rects = [];
+      function add(r){ if(r.width > 1 && r.height > 1) rects.push({l:r.left - pr.left, t:r.top - pr.top, r:r.right - pr.left, b:r.bottom - pr.top}); }
+      Array.prototype.forEach.call(paper.querySelectorAll(".kicker,h2,.blurb,.count"), function(n){
+        var range = document.createRange(); range.selectNodeContents(n);
+        Array.prototype.forEach.call(range.getClientRects(), add);
+      });
+      var flip = paper.parentNode.querySelector(".flip"); if(flip) add(flip.getBoundingClientRect());
+      var it = {paper:paper, w:pr.width, h:pr.height, rects:rects}; cache.push(it); return it;
+    }
+    function clear(it, x, y){
+      if(x < DOT_R + 3 || y < DOT_R + 3 || x > it.w - DOT_R - 3 || y > it.h - DOT_R - 3) return false;
+      for(var i = 0; i < it.rects.length; i++){
+        var r = it.rects[i];
+        if(x > r.l - DOT_R && x < r.r + DOT_R && y > r.t - DOT_R && y < r.b + DOT_R) return false;
+      }
+      return true;
+    }
+    function settle(it, x, y){
+      if(clear(it, x, y)) return [x, y];
+      var max = Math.max(it.w, it.h);
+      for(var rad = 6; rad <= max; rad += 6){
+        for(var k = 0; k < 20; k++){
+          var a = k / 20 * Math.PI * 2 + rad, cx = x + Math.cos(a) * rad, cy = y + Math.sin(a) * rad;
+          if(clear(it, cx, cy)) return [cx, cy];
+        }
+      }
+      return [x, y];
+    }
+    placed.forEach(function(p){
+      var it = info(p.paper), x = p.d.x / 100 * it.w, y = p.d.y / 100 * it.h, to = settle(it, x, y);
+      if(p.fresh && (to[0] !== x || to[1] !== y)){
+        p.el.style.left = x + "px"; p.el.style.top = y + "px";
+        setTimeout(function(){ p.el.style.left = to[0] + "px"; p.el.style.top = to[1] + "px"; }, 380);
+      } else { p.el.style.left = to[0] + "px"; p.el.style.top = to[1] + "px"; }
+    });
+  }
+  var resizeId = 0;
+  window.addEventListener("resize", function(){ clearTimeout(resizeId); resizeId = setTimeout(render, 160); });
+
+
+  /* the back of a note */
+  var backFrom = null;
+  function openDetail(id){
+    var idx = -1; OPTIONS.forEach(function(o, i){ if(o.id === id) idx = i; });
+    if(idx < 0 || !DETAILS[id]) return;
+    var o = OPTIONS[idx], det = DETAILS[id], back = $("back");
+    back.style.setProperty("--paper", PAPERS[idx % PAPERS.length]);
+    $("backKicker").textContent = "Cut no. " + (idx < 9 ? "0" : "") + (idx + 1) + " · the back of the note";
+    $("backTitle").textContent = o.label;
+    $("backProposed").textContent = det.p;
+    var ul = $("backSaid"); ul.textContent = "";
+    det.s.forEach(function(t){ ul.appendChild(el("li", "", t)); });
+    backFrom = id; back.hidden = false; back.scrollTop = 0; $("backClose").focus();
+  }
+  function closeDetail(){
+    if($("back").hidden) return;
+    $("back").hidden = true;
+    var p = backFrom && document.querySelector('.poster[data-id="' + backFrom + '"] .flip'); if(p) p.focus();
+    backFrom = null;
+    if(pending){ pending = false; render(); }
+  }
+  $("backClose").addEventListener("click", closeDetail);
+  document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeDetail(); });
+
+  function pop(){
+    
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+      var ctx = pop.ctx || (pop.ctx = new AC());
+      var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+      o.type = "triangle"; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.12);
+      g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.17);
+    } catch(e){}
+  }
+
+
+  function place(id, x, y){
+    if(phase !== "vote" || !known(id) || turn.length >= PER) return;
+    var dot = {o:id, x:Math.round(x), y:Math.round(y)};
+    turn.push(dot); lastVote = {dot:dot, fresh:true};
+    pop();
+    if(turn.length >= PER) submit(); else render();
+    lastVote.fresh = false;
+  }
+  function placeAt(poster, cx, cy){
+    var r = poster.getBoundingClientRect(), x, y;
+    if(cx || cy){ x = (cx - r.left) / r.width * 100; y = (cy - r.top) / r.height * 100; }
+    else { x = 20 + Math.random() * 60; y = 30 + Math.random() * 50; }
+    place(poster.dataset.id, Math.max(8, Math.min(92, x)), Math.max(10, Math.min(90, y)));
+  }
+
+  /* ---------- saving and live results ---------- */
+  function newKey(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+  function finish(){
+    mine = turn.slice();
+    try { localStorage.setItem(KEY, JSON.stringify({dots:mine, at:Date.now()})); } catch(e){}
+    /* show this vote at once; the live feed then replaces these numbers with the shared ones */
+    var v = tally.v = tally.v || {}; v.counts = v.counts || {};
+    mine.forEach(function(d){ v.counts[d.o] = count(d.o) + 1; });
+    v.voters = (Number(v.voters) || 0) + 1;
+    turn = []; phase = "results"; render(); startLive();
+  }
+  function submit(){
+    if(!turn.length || phase === "sending" || phase === "results") return;
+    phase = "sending"; render();
+    if(!LIVE){ finish(); return; }
+    var body = {}, per = {};
+    turn.forEach(function(d){ per[d.o] = (per[d.o] || 0) + 1; body["dots/" + newKey()] = {o:d.o, x:d.x, y:d.y}; });
+    Object.keys(per).forEach(function(id){ body["tally/counts/" + id] = {".sv": {"increment": per[id]}}; });
+    body["tally/voters"] = {".sv": {"increment": 1}};
+    fetch(DB + "/.json", {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)})
+      .then(function(r){ if(!r.ok) throw new Error("save failed " + r.status); finish(); })
+      .catch(function(){ phase = "error"; render(); });
+  }
+  function applyEvent(box, msg, merge){
+    if(!msg) return;
+    var parts = String(msg.path || "/").split("/").filter(Boolean);
+    if(!parts.length){
+      if(merge && msg.data && typeof msg.data === "object"){ box.v = box.v || {}; Object.keys(msg.data).forEach(function(k){ box.v[k] = msg.data[k]; }); }
+      else box.v = msg.data && typeof msg.data === "object" ? msg.data : {};
+      return;
+    }
+    var node = box.v = box.v || {};
+    for(var i = 0; i < parts.length - 1; i++){
+      if(!node[parts[i]] || typeof node[parts[i]] !== "object") node[parts[i]] = {};
+      node = node[parts[i]];
+    }
+    var last = parts[parts.length - 1];
+    if(merge && msg.data && typeof msg.data === "object"){
+      if(!node[last] || typeof node[last] !== "object") node[last] = {};
+      Object.keys(msg.data).forEach(function(k){ node[last][k] = msg.data[k]; });
+    } else if(msg.data === null) delete node[last];
+    else node[last] = msg.data;
+  }
+  var pending = false, drawId = 0, liveOn = false;
+  function redraw(){
+    clearTimeout(drawId);
+    drawId = setTimeout(function(){ if(!$("back").hidden){ pending = true; return; } render(); }, 150);
+  }
+  function listen(url, box){
+    var es = new EventSource(url);
+    es.addEventListener("put", function(e){ try { applyEvent(box, JSON.parse(e.data), false); redraw(); } catch(err){} });
+    es.addEventListener("patch", function(e){ try { applyEvent(box, JSON.parse(e.data), true); redraw(); } catch(err){} });
+  }
+  function startLive(){
+    if(!LIVE || liveOn || !window.EventSource) return;
+    liveOn = true;
+    listen(DB + "/tally.json", tally);
+    listen(DB + "/dots.json?orderBy=%22%24key%22&limitToLast=1500", allDots);
+  }
+
+  $("grid").addEventListener("click", function(e){
+    var f = e.target.closest(".flip");
+    if(f){ openDetail(f.parentNode.dataset.id); return; }
+    var p = e.target.closest(".poster"); if(!p || phase !== "vote") return;
+    placeAt(p, e.clientX, e.clientY);
+  });
+  $("nextBtn").addEventListener("click", function(){ if(phase === "error"){ phase = "vote"; } submit(); });
+
+  /* drag the sticker */
+  Array.prototype.forEach.call($("stickers").children, function(st){
+    var start = null, over = null;
+    function under(e){
+      st.style.visibility = "hidden";
+      var hit = document.elementFromPoint(e.clientX, e.clientY);
+      st.style.visibility = "";
+      return hit && hit.closest ? hit.closest(".poster") : null;
+    }
+    function setOver(p){ if(over === p) return; if(over) over.classList.remove("over"); over = p; if(over) over.classList.add("over"); }
+    st.addEventListener("pointerdown", function(e){
+      if(phase !== "vote") return;
+      start = {x:e.clientX, y:e.clientY};
+      try { st.setPointerCapture(e.pointerId); } catch(err){}
+      st.classList.add("drag"); e.preventDefault();
+    });
+    st.addEventListener("pointermove", function(e){
+      if(!start) return;
+      st.style.transform = "translate(" + (e.clientX - start.x) + "px," + (e.clientY - start.y) + "px) scale(1.08)";
+      setOver(under(e));
+    });
+    function end(e, cancelled){
+      if(!start) return;
+      start = null; st.classList.remove("drag");
+      var p = cancelled ? null : under(e);
+      st.style.transform = ""; setOver(null);
+      if(p) placeAt(p, e.clientX, e.clientY);
+    }
+    st.addEventListener("pointerup", function(e){ end(e, false); });
+    st.addEventListener("pointercancel", function(e){ end(e, true); });
+  });
+
+
+  render();
+  if(phase === "results") startLive();
+})();
+</script>
+</body>
+</html>
