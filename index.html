@@ -69,14 +69,24 @@ button{font:inherit;color:inherit;cursor:pointer}
 .bar{height:8px;margin-top:5px;background:rgba(22,22,22,.14)}
 .bar i{display:block;height:100%;width:0;background:var(--ink)}
 .dots{position:absolute;inset:0;pointer-events:none}
-.d{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--ink),0 3px 5px 3px rgba(0,0,0,.28),inset -3px -3px 0 rgba(0,0,0,.16)}
+.d{position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink),0 4px 6px 4px rgba(0,0,0,.3),inset -4px -4px 0 rgba(0,0,0,.16)}
 .d{transition:left .4s cubic-bezier(.3,1.3,.5,1),top .4s cubic-bezier(.3,1.3,.5,1)}
-.d.new{animation:stamp .45s cubic-bezier(.2,1.5,.4,1) both;z-index:2}
+.d.new{animation:stamp .6s cubic-bezier(.2,.9,.3,1) both;z-index:4}
 .d.own{pointer-events:auto;cursor:grab;touch-action:none;z-index:3}
-.d.own::after{content:"";position:absolute;inset:7px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(22,22,22,.5)}
+.d.own::after{content:"";position:absolute;inset:10px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(22,22,22,.5)}
 .d.lifted{opacity:.25}
-.ghost{position:fixed;left:0;top:0;margin:0;z-index:60;pointer-events:none;cursor:grabbing;scale:1.25;transition:none}
-@keyframes stamp{from{transform:scale(3.4);opacity:0}to{transform:scale(1);opacity:1}}
+.ghost{position:fixed;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--dot);z-index:60;pointer-events:none;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink),0 16px 18px 2px rgba(0,0,0,.45),inset -4px -4px 0 rgba(0,0,0,.16);will-change:transform}
+.ghost::after{content:"";position:absolute;inset:10px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(22,22,22,.5)}
+.poster.hit{animation:thump .5s ease-out}
+@keyframes thump{0%{transform:rotate(var(--tilt,0deg)) scale(1)}25%{transform:rotate(calc(var(--tilt,0deg) * -1.6)) scale(1.045)}55%{transform:rotate(calc(var(--tilt,0deg) * 1.4)) scale(.99)}100%{transform:rotate(var(--tilt,0deg)) scale(1)}}
+.fx{position:fixed;left:0;top:0;width:0;height:0;z-index:55;pointer-events:none}
+.fx .ring{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;border:4px solid #fff;animation:ring .55s ease-out both}
+.fx .ring.two{border-color:var(--dot);animation-delay:.09s}
+@keyframes ring{from{transform:scale(.4);opacity:.95}to{transform:scale(2.8);opacity:0}}
+.fx i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;background:var(--c);box-shadow:0 0 0 1px rgba(22,22,22,.35);animation:bit var(--t,.8s) cubic-bezier(.12,.75,.3,1) both}
+.fx i.round{border-radius:50%}
+@keyframes bit{from{transform:translate(0,0) rotate(0deg) scale(1.1);opacity:1}65%{opacity:1}to{transform:translate(var(--dx),var(--dy)) rotate(var(--r)) scale(.55);opacity:0}}
+@keyframes stamp{0%{transform:scale(3) rotate(-28deg);opacity:0}32%{transform:scale(.78,.86) rotate(6deg);opacity:1}55%{transform:scale(1.18) rotate(-3deg)}78%{transform:scale(.95)}100%{transform:scale(1) rotate(0deg);opacity:1}}
 .stamp{position:absolute;bottom:42px;right:-4px;transform:rotate(9deg);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:3px 9px;border:2px solid currentColor;background:rgba(255,255,255,.55);display:none}
 .stamp.cut{color:#b3200a}
 body[data-reveal="1"] .count{visibility:visible}
@@ -322,7 +332,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
       var dots = el("span", "dots");
       shown.forEach(function(d){
         if(d.o !== o.id) return;
-        var fresh = !!(lastVote && lastVote.fresh && d === lastVote.dot);
+        var fresh = !!(lastVote && lastVote.fresh && (d === lastVote.dot || (d.k && d.k === lastVote.dot.k)));
         var s = el("span", "d" + (fresh ? " new" : "") + (isOwn(d) ? " own" : ""));
         if(isOwn(d)){ s.ownDot = d; s.title = "Your sticker. Drag it to another note to change your vote."; }
         dots.appendChild(s);
@@ -337,6 +347,8 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
       grid.appendChild(b);
     });
     settleDots(placed);
+    var landed = grid.querySelector(".d.new");
+    if(landed && lastVote && lastVote.fresh){ celebrate(landed, lastVote.big); lastVote.fresh = false; }
 
     var stickers = $("stickers"), next = $("nextBtn"), big = $("trayBig"), small = $("traySmall");
     var used = phase === "results" ? (mine ? mine.length : PER) : turn.length;
@@ -362,7 +374,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     }
   }
   /* keep stickers off the words: each one slides to the nearest clear spot on its note */
-  var DOT_R = 17;
+  var DOT_R = 20;
   function settleDots(placed){
     var cache = [];
     function info(paper){
@@ -433,19 +445,41 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
   $("backClose").addEventListener("click", closeDetail);
   document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeDetail(); });
 
-  function pop(){
-    
+  var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /* confetti, rings and a thump on the note where a sticker lands */
+  function celebrate(dotEl, big){
+    if(calm) return;
+    var r = dotEl.getBoundingClientRect(), fx = el("div", "fx"), n = big ? 30 : 14;
+    fx.style.transform = "translate(" + (r.left + r.width / 2) + "px," + (r.top + r.height / 2) + "px)";
+    fx.appendChild(el("span", "ring")); fx.appendChild(el("span", "ring two"));
+    var colors = PAPERS.concat(["#ff4a26", "#ffffff"]);
+    for(var i = 0; i < n; i++){
+      var bit = el("i", i % 3 === 0 ? "round" : ""), a = Math.random() * Math.PI * 2, far = (big ? 90 : 55) + Math.random() * (big ? 150 : 70);
+      bit.style.setProperty("--c", colors[i % colors.length]);
+      bit.style.setProperty("--dx", Math.cos(a) * far + "px");
+      bit.style.setProperty("--dy", (Math.sin(a) * far + far * 0.35) + "px");
+      bit.style.setProperty("--r", (Math.random() * 720 - 360) + "deg");
+      bit.style.setProperty("--t", (0.6 + Math.random() * 0.5) + "s");
+      fx.appendChild(bit);
+    }
+    document.body.appendChild(fx);
+    setTimeout(function(){ fx.remove(); }, 1300);
+    var poster = dotEl.closest(".poster"); if(poster) poster.classList.add("hit");
+  }
+  function pop(big){
     try {
       var AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
-      var ctx = pop.ctx || (pop.ctx = new AC());
-      var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
-      o.type = "triangle"; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.12);
-      g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-      o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.17);
+      var ctx = pop.ctx || (pop.ctx = new AC()), t = ctx.currentTime;
+      var tone = function(type, f0, f1, at, len, vol){
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type; o.frequency.setValueAtTime(f0, t + at); o.frequency.exponentialRampToValueAtTime(f1, t + at + len * 0.75);
+        g.gain.setValueAtTime(vol, t + at); g.gain.exponentialRampToValueAtTime(0.001, t + at + len);
+        o.connect(g); g.connect(ctx.destination); o.start(t + at); o.stop(t + at + len + 0.02);
+      };
+      tone("triangle", 520, 140, 0, 0.16, 0.25);
+      if(big){ tone("sine", 660, 660, 0.12, 0.18, 0.16); tone("sine", 880, 880, 0.24, 0.2, 0.16); tone("sine", 1320, 1320, 0.36, 0.34, 0.14); }
     } catch(e){}
   }
-
-
   var notice = "";
   function saveMine(){ try { localStorage.setItem(KEY, JSON.stringify({dots:mine, at:Date.now()})); } catch(e){} }
   function bump(id, by){
@@ -462,7 +496,9 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     if(phase !== "results" || !mine || mine.length >= PER || !known(id)) return;
     var dot = {o:id, x:Math.round(x), y:Math.round(y), k:newKey()};
     mine.push(dot); allDots.v = allDots.v || {}; allDots.v[dot.k] = {o:dot.o, x:dot.x, y:dot.y}; bump(id, 1);
-    notice = ""; saveMine(); pop(); render();
+    var full = mine.length >= PER;
+    lastVote = {dot:dot, fresh:true, big:full};
+    notice = ""; saveMine(); pop(full); render();
     var body = {}; body["dots/" + dot.k] = {o:dot.o, x:dot.x, y:dot.y}; body["tally/counts/" + id] = {".sv": {"increment": 1}};
     send(body).catch(function(){
       mine = mine.filter(function(d){ return d !== dot; }); delete allDots.v[dot.k]; bump(id, -1);
@@ -473,7 +509,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
   function moveOwn(d, id, x, y){
     if(!known(id)) return;
     x = Math.round(x); y = Math.round(y);
-    if(phase === "vote"){ d.o = id; d.x = x; d.y = y; pop(); render(); return; }
+    if(phase === "vote"){ d.o = id; d.x = x; d.y = y; lastVote = {dot:d, fresh:true}; pop(); render(); return; }
     if(phase !== "results" || !mine) return;
     var m = null; mine.forEach(function(q){ if(q === d || (d.k && q.k === d.k)) m = q; });
     if(!m) return;
@@ -485,7 +521,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
       saveMine(); render();
     }
     var now = {o:id, x:x, y:y};
-    notice = ""; pop(); apply(now, was);
+    notice = ""; pop(); lastVote = {dot:m, fresh:true}; apply(now, was);
     if(!m.k) return;
     var body = {}; body["dots/" + m.k] = now;
     if(was.o !== id){ body["tally/counts/" + was.o] = {".sv": {"increment": -1}}; body["tally/counts/" + id] = {".sv": {"increment": 1}}; }
@@ -498,9 +534,10 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     if(phase === "results"){ addLate(id, x, y); return; }
     if(phase !== "vote" || !known(id) || turn.length >= PER) return;
     var dot = {o:id, x:Math.round(x), y:Math.round(y)};
-    turn.push(dot); lastVote = {dot:dot, fresh:true};
-    pop();
-    if(turn.length >= PER) submit(); else render();
+    var last = turn.length + 1 >= PER;
+    turn.push(dot); lastVote = {dot:dot, fresh:true, big:last};
+    pop(last);
+    if(last) submit(); else render();
     lastVote.fresh = false;
   }
   function spot(poster, cx, cy){
@@ -594,9 +631,9 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     var dotEl = e.target.closest ? e.target.closest(".d.own") : null;
     if(!dotEl || !dotEl.ownDot || lifting || (phase !== "vote" && phase !== "results")) return;
     e.preventDefault();
-    var d = dotEl.ownDot, ghost = el("span", "d own ghost"), over = null;
+    var d = dotEl.ownDot, ghost = el("span", "ghost"), over = null;
     lifting = true; dotEl.classList.add("lifted"); document.body.appendChild(ghost);
-    function at(ev){ ghost.style.transform = "translate(" + (ev.clientX - 12) + "px," + (ev.clientY - 12) + "px)"; }
+    function at(ev){ ghost.style.transform = "translate(" + (ev.clientX - 16) + "px," + (ev.clientY - 16) + "px) rotate(-10deg) scale(1.3)"; }
     function under(ev){ var hit = document.elementFromPoint(ev.clientX, ev.clientY); return hit && hit.closest ? hit.closest(".poster") : null; }
     function setOver(p){ if(over === p) return; if(over) over.classList.remove("over"); over = p; if(over) over.classList.add("over"); }
     function move(ev){ at(ev); setOver(under(ev)); }
@@ -631,7 +668,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
     });
     st.addEventListener("pointermove", function(e){
       if(!start) return;
-      st.style.transform = "translate(" + (e.clientX - start.x) + "px," + (e.clientY - start.y) + "px) scale(1.08)";
+      st.style.transform = "translate(" + (e.clientX - start.x) + "px," + (e.clientY - start.y) + "px) rotate(-8deg) scale(1.15)";
       setOver(under(e));
     });
     function end(e, cancelled){
