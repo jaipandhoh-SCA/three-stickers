@@ -370,7 +370,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
       big.textContent = used < PER ? (PER - used === 1 ? "1 sticker left" : (PER - used) + " stickers left") : "Your stickers are in";
       small.textContent = notice || ((LIVE
         ? (voters === 1 ? "1 person has voted so far." : voters + " people have voted so far.") + " The board updates live."
-        : "Preview mode: only your own stickers show.") + " Changed your mind? Drag your stickers (white centre) to another note any time.");
+        : "Preview mode: only your own stickers show."));
     }
   }
   /* keep stickers off the words: each one slides to the nearest clear spot on its note */
