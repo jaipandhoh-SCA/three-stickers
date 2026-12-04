@@ -44,7 +44,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 </style>
 <header class="top">
   <h1>Three <span>Stickers</span></h1>
-  <p class="pitch">UO is closing a $63 million budget gap. You get three stickers. Put them on what you would save, then see how everyone else voted.</p>
+  <p class="pitch">UO is closing a $63 million budget gap. You get three stickers. Put them on what you would save. The board shows how everyone has voted so far.</p>
   <div class="meta">
     <p class="tip">Want more info? Press <b>Flip ↻</b> on any note.</p>
     <div class="tally" id="tally" hidden><b id="total">0</b><span id="totalWord">stickers placed</span></div>
@@ -343,28 +343,31 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
   }
 
   function render(){
-    var reveal = phase === "results";
-    document.body.dataset.phase = reveal ? "board" : (phase === "vote" ? "vote" : "sending");
-    document.body.dataset.reveal = reveal ? "1" : "0";
-    var total = 0; OPTIONS.forEach(function(o){ total += count(o.id); });
-    $("tally").hidden = !reveal;
+    /* everyone's stickers and counts show from the start; your own unsaved ones are added on top */
+    var reveal = true, done = phase === "results";
+    document.body.dataset.phase = done ? "board" : (phase === "vote" ? "vote" : "sending");
+    document.body.dataset.reveal = "1";
+    var turnKeys = {}; turn.forEach(function(d){ if(d.k) turnKeys[d.k] = true; });
+    var live = [];
+    Object.keys(allDots.v || {}).forEach(function(k){ var d = cleanDot(allDots.v[k]); if(d && !(turnKeys[k] && !done)){ d.k = k; live.push(d); } });
+    /* your own stickers always show, even before the live feed has caught up with them */
+    var shown = done
+      ? live.concat((mine || []).filter(function(d){ return !d.k || !(allDots.v && allDots.v[d.k]); }))
+      : live.concat(turn);
+    function seen(id){ return count(id) + (done ? 0 : turn.filter(function(d){ return d.o === id; }).length); }
+    var total = 0; OPTIONS.forEach(function(o){ total += seen(o.id); });
+    $("tally").hidden = false;
     $("total").textContent = total; $("totalWord").textContent = total === 1 ? "sticker placed" : "stickers placed";
     $("previewNote").hidden = LIVE;
 
-    var counts = OPTIONS.map(function(o){ return count(o.id); });
+    var counts = OPTIONS.map(function(o){ return seen(o.id); });
     var max = Math.max.apply(null, counts), min = Math.min.apply(null, counts);
-    var own = reveal ? (mine || []) : turn;
-    var shown = turn;
-    if(reveal){
-      shown = [];
-      Object.keys(allDots.v || {}).forEach(function(k){ var d = cleanDot(allDots.v[k]); if(d){ d.k = k; shown.push(d); } });
-      if(!shown.length && mine && !(LIVE && dotsLoaded)) shown = mine;
-    }
+    var own = done ? (mine || []) : turn;
     var mineKeys = {}; (mine || []).forEach(function(d){ if(d.k) mineKeys[d.k] = true; });
-    function isOwn(d){ return !reveal || shown === mine || !!(d.k && mineKeys[d.k]); }
+    function isOwn(d){ return done ? ((mine || []).indexOf(d) >= 0 || !!(d.k && mineKeys[d.k])) : turn.indexOf(d) >= 0; }
     var grid = $("grid"); grid.textContent = ""; var placed = [];
     OPTIONS.forEach(function(o, i){
-      var n = count(o.id);
+      var n = seen(o.id);
       var b = el("div", "poster" + (own.some(function(d){ return d.o === o.id; }) ? " mine" : "")); b.dataset.id = o.id;
       b.style.setProperty("--tilt", TILTS[i % TILTS.length] + "deg");
       var paper = el("button", "paper"); paper.type = "button"; paper.style.setProperty("--paper", PAPERS[i % PAPERS.length]);
@@ -615,11 +618,13 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
   function finish(){
     mine = turn.slice();
     try { localStorage.setItem(KEY, JSON.stringify({dots:mine, at:Date.now()})); } catch(e){}
-    /* show this vote at once; the live feed then replaces these numbers with the shared ones */
-    var v = tally.v = tally.v || {}; v.counts = v.counts || {};
-    mine.forEach(function(d){ v.counts[d.o] = count(d.o) + 1; });
-    v.voters = (Number(v.voters) || 0) + 1;
-    turn = []; phase = "results"; render(); startLive();
+    turn = []; phase = "results"; render(); startLive(); refresh();
+  }
+  /* read the shared totals once, in case the live feed is slow or blocked */
+  function refresh(){
+    if(!LIVE) return;
+    fetch(DB + "/tally.json").then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(v){ if(v && typeof v === "object"){ tally.v = v; redraw(); } }).catch(function(){});
   }
   function submit(){
     if(!turn.length || phase === "sending" || phase === "results") return;
@@ -756,7 +761,7 @@ body[data-phase="thanks"] .timer{display:block;animation:drain 10s linear both}
 
 
   render();
-  if(phase === "results") startLive();
+  startLive();
 })();
 </script>
 </body>
